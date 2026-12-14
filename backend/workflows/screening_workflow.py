@@ -17,6 +17,7 @@ from rag.embedding_service import EmbeddingService
 from rag.vector_store import VectorStore
 from rag.retriever import ResumeRetriever
 from ingestion.chunking import ResumeChunker
+from ingestion.resume_parser import ResumeDocument
 
 
 class ScreeningWorkflow:
