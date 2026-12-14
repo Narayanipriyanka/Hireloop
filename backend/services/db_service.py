@@ -30,7 +30,7 @@ class _PostgresConnWrapper:
 
     @staticmethod
     def _translate_sql(sql: str) -> str:
-        translated = sql.replace("?", "%s")
+        translated = sql.replace("?", "%s").replace("datetime('now')", "CURRENT_TIMESTAMP")
         if translated.lstrip().upper().startswith("INSERT OR IGNORE INTO "):
             translated = "INSERT INTO " + translated.lstrip()[len("INSERT OR IGNORE INTO "):]
             if ";" in translated:
