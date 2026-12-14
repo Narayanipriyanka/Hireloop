@@ -14,14 +14,14 @@ class RecruitmentAnalyticsService:
 
     def get_recruitment_summary(self) -> Dict[str, Any]:
         with self.db.connection() as conn:
-            total_jobs = conn.execute("SELECT COUNT(*) FROM jobs;").fetchone()[0]
-            unique_candidates = conn.execute("SELECT COUNT(DISTINCT candidate_id) FROM candidates;").fetchone()[0]
-            total_runs = conn.execute("SELECT COUNT(*) FROM screening_runs;").fetchone()[0]
-            total_evaluations = conn.execute("SELECT COUNT(*) FROM evaluations;").fetchone()[0]
-            avg_score_row = conn.execute("SELECT AVG(overall_match_score) FROM evaluations;").fetchone()[0]
+            total_jobs = conn.execute("SELECT COUNT(*) AS cnt FROM jobs;").fetchone()["cnt"]
+            unique_candidates = conn.execute("SELECT COUNT(DISTINCT candidate_id) AS cnt FROM candidates;").fetchone()["cnt"]
+            total_runs = conn.execute("SELECT COUNT(*) AS cnt FROM screening_runs;").fetchone()["cnt"]
+            total_evaluations = conn.execute("SELECT COUNT(*) AS cnt FROM evaluations;").fetchone()["cnt"]
+            avg_score_row = conn.execute("SELECT AVG(overall_match_score) AS avg_val FROM evaluations;").fetchone()["avg_val"]
             high_match = conn.execute(
-                "SELECT COUNT(DISTINCT candidate_id) FROM evaluations WHERE overall_match_score >= 80.0;"
-            ).fetchone()[0]
+                "SELECT COUNT(DISTINCT candidate_id) AS cnt FROM evaluations WHERE overall_match_score >= 80.0;"
+            ).fetchone()["cnt"]
 
         return {
             "total_jobs": int(total_jobs),
