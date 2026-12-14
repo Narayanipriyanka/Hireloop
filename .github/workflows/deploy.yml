@@ -113,8 +113,6 @@ jobs:
           TF_VAR_backend_api_url: ${{ needs.deploy-backend.outputs.backend_api_url }}
         run: |
           terraform init
-          S3_BUCKET=$(aws s3api list-buckets --query "Buckets[?contains(Name, 'hireloop-frontend')].Name | [0]" --output text 2>/dev/null || true)
-          if [ -n "$S3_BUCKET" ] && [ "$S3_BUCKET" != "None" ]; then terraform import aws_s3_bucket.hireloop_frontend "$S3_BUCKET" || true; fi
           CF_ID=$(aws cloudfront list-distributions --query "DistributionList.Items[?contains(Comment, 'hireloop') || contains(Origins.Items[0].DomainName, 'hireloop')].Id | [0]" --output text 2>/dev/null || true)
           if [ -n "$CF_ID" ] && [ "$CF_ID" != "None" ]; then terraform import aws_cloudfront_distribution.hireloop_frontend_cdn "$CF_ID" || true; fi
           terraform plan -no-color
