@@ -86,7 +86,7 @@ resource "aws_apigatewayv2_integration" "backend_proxy" {
   api_id             = aws_apigatewayv2_api.hireloop_api.id
   integration_type   = "HTTP_PROXY"
   integration_method = "ANY"
-  integration_uri    = "${trimsuffix(trimspace(var.backend_api_url), "/")}/{proxy}"
+  integration_uri    = "${trimsuffix(trimspace(var.backend_api_url), "/")}/api/{proxy}"
 }
 
 resource "aws_apigatewayv2_route" "backend_route" {
