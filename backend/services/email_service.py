@@ -20,6 +20,7 @@ from services.db_service import DatabaseService
 
 
 class EmailService:
+    GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1"
     GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 
     def __init__(
