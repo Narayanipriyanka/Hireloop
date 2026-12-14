@@ -66,6 +66,11 @@ def migrate_sqlite_to_postgres(sqlite_path: Path, database_url: str) -> None:
                 continue
 
             cols = list(rows[0].keys())
+            with pg_conn.cursor() as cur:
+                for c in cols:
+                    cur.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {c} TEXT;")
+            pg_conn.commit()
+
             col_list = ", ".join(cols)
             placeholders = ", ".join(["%s"] * len(cols))
             sql = f"INSERT INTO {table} ({col_list}) VALUES ({placeholders}) ON CONFLICT DO NOTHING;"
