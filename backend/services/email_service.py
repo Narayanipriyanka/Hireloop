@@ -10,7 +10,7 @@ from email.message import EmailMessage
 import json
 import smtplib
 import os
-from typing import Optional
+from typing import Any, Optional
 import uuid
 
 import httpx

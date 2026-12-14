@@ -4,7 +4,7 @@ Classifies HR requests deterministically and builds dependency-aware
 RecruitmentExecutionPlan objects using only ALLOWED_MCP_TOOLS.
 """
 import re
-from typing import List, Optional
+from typing import Any, List, Optional
 import uuid
 
 from schemas.planner_schema import (
