@@ -40,6 +40,12 @@ class _PostgresConnWrapper:
                 translated = translated.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING;"
             else:
                 translated = translated + " ON CONFLICT DO NOTHING"
+        elif translated.lstrip().upper().startswith("INSERT OR REPLACE INTO "):
+            translated = "INSERT INTO " + translated.lstrip()[len("INSERT OR REPLACE INTO "):]
+            if ";" in translated:
+                translated = translated.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING;"
+            else:
+                translated = translated + " ON CONFLICT DO NOTHING"
         return translated
 
     def execute(self, sql: str, params: Any = None):
