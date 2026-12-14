@@ -1,0 +1,117 @@
+name: Hireloop Monorepo CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    name: Test Backend & Build Frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Backend Dependencies & Run Core Tests
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m pytest tests/test_api_core.py -v
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies & Build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  deploy-backend:
+    name: Deploy Backend Infrastructure
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform/backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init & Plan
+        run: |
+          terraform init
+          SG_BACK=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=hireloop-backend-sg" --query "SecurityGroups[0].GroupId" --output text 2>/dev/null || true)
+          if [ -n "$SG_BACK" ] && [ "$SG_BACK" != "None" ]; then terraform import aws_security_group.hireloop_backend_sg "$SG_BACK" || true; fi
+          SG_DB=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=hireloop-db-sg" --query "SecurityGroups[0].GroupId" --output text 2>/dev/null || true)
+          if [ -n "$SG_DB" ] && [ "$SG_DB" != "None" ]; then terraform import aws_security_group.hireloop_db_sg "$SG_DB" || true; fi
+          terraform import aws_db_subnet_group.hireloop_db_subnets hireloop-db-subnet-group 2>/dev/null || true
+          terraform import aws_db_instance.hireloop_db hireloop-db 2>/dev/null || true
+          terraform import 'aws_key_pair.hireloop_key[0]' hireloop-key 2>/dev/null || true
+          terraform plan -no-color
+
+      - name: Terraform Apply (on merge to main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: terraform apply -auto-approve
+
+  deploy-frontend:
+    name: Deploy Frontend Infrastructure & Assets
+    needs: [test-and-build, deploy-backend]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init & Plan
+        working-directory: infra/terraform/frontend
+        env:
+          TF_VAR_backend_api_url: ${{ secrets.BACKEND_API_URL }}
+        run: |
+          terraform init
+          terraform plan -no-color
+
+      - name: Terraform Apply & Sync Frontend (on merge to main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        working-directory: infra/terraform/frontend
+        env:
+          TF_VAR_backend_api_url: ${{ secrets.BACKEND_API_URL }}
+        run: |
+          terraform apply -auto-approve
+          BUCKET_NAME=$(terraform output -raw frontend_bucket_name)
+          API_GW_URL=$(terraform output -raw api_gateway_url)
+          cd "${{ github.workspace }}/frontend"
+          VITE_API_BASE_URL=$API_GW_URL npm ci
+          VITE_API_BASE_URL=$API_GW_URL npm run build
+          aws s3 sync dist/ s3://$BUCKET_NAME --delete
