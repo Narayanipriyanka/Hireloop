@@ -41,8 +41,9 @@ jobs:
 
   deploy-backend:
     name: Deploy Backend Infrastructure
-    needs: test-and-build
+    needs: [test-and-build]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       backend_api_url: ${{ steps.backend_outputs.outputs.backend_api_url }}
     defaults:
@@ -91,6 +92,7 @@ jobs:
     name: Deploy Frontend Infrastructure & Assets
     needs: [test-and-build, deploy-backend]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -111,6 +113,10 @@ jobs:
           TF_VAR_backend_api_url: ${{ needs.deploy-backend.outputs.backend_api_url }}
         run: |
           terraform init
+          S3_BUCKET=$(aws s3api list-buckets --query "Buckets[?contains(Name, 'hireloop-frontend')].Name | [0]" --output text 2>/dev/null || true)
+          if [ -n "$S3_BUCKET" ] && [ "$S3_BUCKET" != "None" ]; then terraform import aws_s3_bucket.hireloop_frontend "$S3_BUCKET" || true; fi
+          CF_ID=$(aws cloudfront list-distributions --query "DistributionList.Items[?contains(Comment, 'hireloop') || contains(Origins.Items[0].DomainName, 'hireloop')].Id | [0]" --output text 2>/dev/null || true)
+          if [ -n "$CF_ID" ] && [ "$CF_ID" != "None" ]; then terraform import aws_cloudfront_distribution.hireloop_frontend_cdn "$CF_ID" || true; fi
           terraform plan -no-color
 
       - name: Terraform Apply & Sync Frontend (on merge to main)
