@@ -6,7 +6,7 @@ to LLMService.generate_structured only when needed.
 """
 import difflib
 import re
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from schemas.assistant_schema import (
     AssistantIntent,
