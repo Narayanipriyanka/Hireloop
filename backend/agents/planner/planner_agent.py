@@ -384,7 +384,9 @@ class PlannerAgent:
                 with _db.connection() as _conn:
                     _rows = _conn.execute("SELECT candidate_id, full_name FROM candidates").fetchall()
                 q_tokens = re.findall(r"[a-z]{3,}", question.lower())
-                for cid, fname in _rows:
+                for _row in _rows:
+                    cid = _row["candidate_id"]
+                    fname = _row["full_name"]
                     name_parts = [p.lower() for p in str(fname or "").split() if len(p) >= 3]
                     if any(p in question.lower() for p in name_parts) or any(get_close_matches(p, q_tokens, n=1, cutoff=0.8) for p in name_parts):
                         candidate_id = cid
