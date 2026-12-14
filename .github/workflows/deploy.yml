@@ -43,6 +43,8 @@ jobs:
     name: Deploy Backend Infrastructure
     needs: test-and-build
     runs-on: ubuntu-latest
+    outputs:
+      backend_api_url: ${{ steps.backend_outputs.outputs.backend_api_url }}
     defaults:
       run:
         working-directory: infra/terraform/backend
@@ -76,6 +78,15 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: terraform apply -auto-approve
 
+      - name: Export Backend API URL
+        id: backend_outputs
+        run: |
+          if [ "${{ github.ref }}" == "refs/heads/main" ] && [ "${{ github.event_name }}" == "push" ]; then
+            echo "backend_api_url=$(terraform output -raw backend_api_url)" >> $GITHUB_OUTPUT
+          else
+            echo "backend_api_url=http://localhost:8000" >> $GITHUB_OUTPUT
+          fi
+
   deploy-frontend:
     name: Deploy Frontend Infrastructure & Assets
     needs: [test-and-build, deploy-backend]
@@ -97,7 +108,7 @@ jobs:
       - name: Terraform Init & Plan
         working-directory: infra/terraform/frontend
         env:
-          TF_VAR_backend_api_url: ${{ secrets.BACKEND_API_URL }}
+          TF_VAR_backend_api_url: ${{ needs.deploy-backend.outputs.backend_api_url }}
         run: |
           terraform init
           terraform plan -no-color
@@ -106,7 +117,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         working-directory: infra/terraform/frontend
         env:
-          TF_VAR_backend_api_url: ${{ secrets.BACKEND_API_URL }}
+          TF_VAR_backend_api_url: ${{ needs.deploy-backend.outputs.backend_api_url }}
         run: |
           terraform apply -auto-approve
           BUCKET_NAME=$(terraform output -raw frontend_bucket_name)
