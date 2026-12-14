@@ -47,6 +47,14 @@ class _PostgresConnWrapper:
             return self._conn.execute(translated)
         return self._conn.execute(translated, params)
 
+    def fetchall(self) -> List[Any]:
+        """No-op cursor result for skipped PRAGMA statements."""
+        return []
+
+    def fetchone(self) -> None:
+        """No-op cursor result for skipped PRAGMA statements."""
+        return None
+
     def executemany(self, sql: str, seq_of_params: Any):
         translated = self._translate_sql(sql)
         with self._conn.cursor() as cur:
