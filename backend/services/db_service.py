@@ -31,6 +31,7 @@ class _PostgresConnWrapper:
     @staticmethod
     def _translate_sql(sql: str) -> str:
         translated = sql.replace("?", "%s").replace("datetime('now')", "CURRENT_TIMESTAMP")
+        translated = translated.replace(" LIKE ", " ILIKE ").replace(" like ", " ILIKE ")
         if "ADD COLUMN " in translated.upper() and "IF NOT EXISTS" not in translated.upper():
             translated = translated.replace("ADD COLUMN ", "ADD COLUMN IF NOT EXISTS ").replace("add column ", "ADD COLUMN IF NOT EXISTS ")
         if translated.lstrip().upper().startswith("INSERT OR IGNORE INTO "):
