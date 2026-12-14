@@ -524,7 +524,7 @@ class DatabaseService:
             );
             """
         )
-        count = conn.execute("SELECT COUNT(*) FROM panelists;").fetchone()[0]
+        count = conn.execute("SELECT COUNT(*) AS cnt FROM panelists;").fetchone()["cnt"]
         if count == 0:
             defaults = [
                 ("pan_1", "Dr. Meera Kapoor", "Engineering Director", "meera.kapoor@company.com", json.dumps(["0010100", "1010000", "0110010"])),
