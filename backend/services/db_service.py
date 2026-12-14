@@ -22,32 +22,96 @@ if TYPE_CHECKING:
     from services.screening_service import ScreeningServiceResult
 
 
+class _PostgresConnWrapper:
+    """Lightweight adapter so psycopg connections support SQLite-style `?` placeholders and `PRAGMA` no-ops."""
+
+    def __init__(self, conn: Any):
+        self._conn = conn
+
+    @staticmethod
+    def _translate_sql(sql: str) -> str:
+        translated = sql.replace("?", "%s")
+        if translated.lstrip().upper().startswith("INSERT OR IGNORE INTO "):
+            translated = "INSERT INTO " + translated.lstrip()[len("INSERT OR IGNORE INTO "):]
+            if ";" in translated:
+                translated = translated.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING;"
+            else:
+                translated = translated + " ON CONFLICT DO NOTHING"
+        return translated
+
+    def execute(self, sql: str, params: Any = None):
+        if sql.lstrip().upper().startswith("PRAGMA "):
+            return self
+        translated = self._translate_sql(sql)
+        if params is None:
+            return self._conn.execute(translated)
+        return self._conn.execute(translated, params)
+
+    def executemany(self, sql: str, seq_of_params: Any):
+        translated = self._translate_sql(sql)
+        with self._conn.cursor() as cur:
+            cur.executemany(translated, seq_of_params)
+            return cur
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
 class DatabaseService:
     """
-    Transactional SQLite persistence layer for jobs, candidates,
+    Transactional persistence layer for jobs, candidates,
     screening runs, evaluations, and audit logs.
+    Supports PostgreSQL (via DATABASE_URL) and SQLite (default fallback).
     """
 
     def __init__(
         self,
         db_path: Optional[Path] = None,
         migrations_dir: Path = DEFAULT_MIGRATIONS_DIR,
+        database_url: Optional[str] = None,
     ):
         self.db_path = Path(db_path) if db_path is not None else settings.sqlite_db_path
+        self.database_url = database_url if database_url is not None else settings.database_url
         self.migrations_dir = migrations_dir
         self._initialized = False
 
     def initialize(self) -> List[tuple]:
-        """Run pending SQLite migrations and mark service initialized."""
-        applied = run_migrations(self.db_path, migrations_dir=self.migrations_dir)
+        """Run pending migrations and mark service initialized."""
+        applied = run_migrations(
+            self.db_path,
+            migrations_dir=self.migrations_dir,
+            database_url=self.database_url or None,
+        )
         self._initialized = True
         return applied
 
     @contextmanager
-    def connection(self) -> Iterator[sqlite3.Connection]:
-        """Public context manager for a short-lived SQLite connection with foreign keys enabled."""
+    def connection(self) -> Iterator[Any]:
+        """Public context manager for a short-lived DB connection."""
         if not self._initialized:
             self.initialize()
+
+        if self.database_url:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            raw_conn = psycopg.connect(self.database_url, row_factory=dict_row)
+            conn = _PostgresConnWrapper(raw_conn)
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+            return
 
         conn = sqlite3.connect(str(self.db_path), timeout=5.0)
         try:

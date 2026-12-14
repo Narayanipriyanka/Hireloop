@@ -6,8 +6,9 @@ inside an explicit transaction without using `executescript()`.
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 import sqlite3
-from typing import Iterator, List, Tuple
+from typing import Any, Iterator, List, Optional, Tuple
 
 
 DEFAULT_MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
@@ -69,12 +70,21 @@ def _ensure_migrations_table(conn: sqlite3.Connection) -> None:
         raise
 
 
+def _adapt_sql_for_postgres(sql: str) -> str:
+    """Adapt SQLite DDL/DML syntax for PostgreSQL compatibility."""
+    adapted = re.sub(r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b", "SERIAL PRIMARY KEY", sql, flags=re.IGNORECASE)
+    adapted = re.sub(r"\bAUTOINCREMENT\b", "", adapted, flags=re.IGNORECASE)
+    return adapted
+
+
 def run_migrations(
     db_path: Path,
     migrations_dir: Path = DEFAULT_MIGRATIONS_DIR,
+    database_url: Optional[str] = None,
 ) -> List[Tuple[str, str]]:
     """
     Apply all pending numbered `.sql` migrations sequentially.
+    Uses PostgreSQL when `database_url` is provided, otherwise SQLite.
     Returns a list of `(version, filename)` tuples applied in this call.
     """
     if not migrations_dir.exists():
@@ -86,6 +96,51 @@ def run_migrations(
     )
 
     applied_now: List[Tuple[str, str]] = []
+
+    if database_url:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        with psycopg.connect(database_url, row_factory=dict_row) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version TEXT PRIMARY KEY,
+                    filename TEXT NOT NULL,
+                    applied_at TEXT NOT NULL
+                );
+                """
+            )
+            conn.commit()
+            rows = conn.execute("SELECT version FROM schema_migrations;").fetchall()
+            applied_versions = {row["version"] for row in rows}
+
+            for sql_file in migration_files:
+                version = sql_file.name.split("_", 1)[0]
+                if version in applied_versions:
+                    continue
+
+                sql_text = _adapt_sql_for_postgres(sql_file.read_text(encoding="utf-8"))
+                statements = _split_sql_statements(sql_text)
+
+                try:
+                    for stmt in statements:
+                        if stmt.strip().upper().startswith("PRAGMA "):
+                            continue
+                        conn.execute(stmt)
+
+                    now_iso = datetime.now(timezone.utc).isoformat()
+                    conn.execute(
+                        "INSERT INTO schema_migrations (version, filename, applied_at) VALUES (%s, %s, %s);",
+                        (version, sql_file.name, now_iso),
+                    )
+                    conn.commit()
+                    applied_versions.add(version)
+                    applied_now.append((version, sql_file.name))
+                except Exception:
+                    conn.rollback()
+                    raise
+        return applied_now
 
     with _migration_connection(db_path) as conn:
         _ensure_migrations_table(conn)

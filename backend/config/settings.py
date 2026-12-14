@@ -37,6 +37,10 @@ class Settings(BaseModel):
         default=BASE_DIR / "data" / "recruitment.db",
         description="Path for local SQLite recruitment database"
     )
+    database_url: str = Field(
+        default=os.getenv("DATABASE_URL", ""),
+        description="Optional PostgreSQL/RDS connection URL (falls back to SQLite when empty)"
+    )
     
     # Document Ingestion & Chunking Parameters
     chunk_size: int = Field(
