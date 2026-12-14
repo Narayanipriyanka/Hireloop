@@ -17,6 +17,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 from config.settings import settings
 from services.db_migrations import run_migrations
+from services.db_service import DatabaseService
 
 
 # Ordered by foreign-key dependencies (parents before children)
@@ -45,6 +46,8 @@ def migrate_sqlite_to_postgres(sqlite_path: Path, database_url: str) -> None:
     print(f"Running PostgreSQL schema migrations on RDS...")
     applied = run_migrations(sqlite_path, database_url=database_url)
     print(f"Migrations applied: {applied}")
+    # Ensure lazily-created tables (like panelists) exist
+    DatabaseService(database_url=database_url).list_panelists()
 
     sq_conn = sqlite3.connect(str(sqlite_path))
     sq_conn.row_factory = sqlite3.Row
