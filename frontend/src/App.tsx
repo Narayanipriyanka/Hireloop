@@ -330,8 +330,10 @@ export function App() {
             {activeTab === 'feedback' && (
               <ReviewForms
                 candidates={filteredCandidates}
+                panelists={panelists}
                 userEmail={userEmail || 'hr@hireloop.local'}
                 onNotify={notify}
+                onNavigateToPanelists={() => setActiveTab('schedule')}
                 onShortlistCandidate={(cid) => {
                   handleMoveStage(cid, 'AI Shortlisted');
                   notify('Candidate shortlisted based on panel review ✓');

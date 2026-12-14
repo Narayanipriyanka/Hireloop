@@ -20,7 +20,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
     });
     if (!response.ok) {
-      throw new Error(`API error ${response.status}: ${response.statusText}`);
+      let detail = `API error ${response.status}: ${response.statusText}`;
+      try {
+        const errBody = await response.json();
+        if (errBody?.detail) detail = String(errBody.detail);
+      } catch {}
+      throw new Error(detail);
     }
     return (await response.json()) as T;
   } finally {
@@ -87,7 +92,12 @@ export const apiClient = {
       body: form,
     });
     if (!response.ok) {
-      throw new Error(`API error ${response.status}: ${response.statusText}`);
+      let detail = `API error ${response.status}: ${response.statusText}`;
+      try {
+        const errBody = await response.json();
+        if (errBody?.detail) detail = String(errBody.detail);
+      } catch {}
+      throw new Error(detail);
     }
     return response.json() as Promise<{ status: string; text: string; language: string }>;
   },
@@ -101,7 +111,12 @@ export const apiClient = {
       body: form,
     });
     if (!response.ok) {
-      throw new Error(`API error ${response.status}: ${response.statusText}`);
+      let detail = `API error ${response.status}: ${response.statusText}`;
+      try {
+        const errBody = await response.json();
+        if (errBody?.detail) detail = String(errBody.detail);
+      } catch {}
+      throw new Error(detail);
     }
     return response.json();
   },

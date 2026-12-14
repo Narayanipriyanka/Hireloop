@@ -459,13 +459,18 @@ def _compute_panelist_calendar_availability(email: Optional[str]) -> Optional[Li
 
 @app.get("/api/v1/panelists")
 def list_panelists() -> Dict[str, Any]:
+    from concurrent.futures import ThreadPoolExecutor
     from services.db_service import DatabaseService
 
     panelists = DatabaseService().list_panelists()
-    for p in panelists:
-        live = _compute_panelist_calendar_availability(p.get("email"))
-        if live is not None:
-            p["availability"] = live
+    if panelists:
+        with ThreadPoolExecutor(max_workers=min(len(panelists), 8)) as pool:
+            avail_list = list(
+                pool.map(lambda p: _compute_panelist_calendar_availability(p.get("email")), panelists)
+            )
+        for p, live in zip(panelists, avail_list):
+            if live is not None:
+                p["availability"] = live
     return {"status": "ok", "panelists": panelists}
 
 

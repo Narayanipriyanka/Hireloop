@@ -137,6 +137,18 @@ def send_feedback_form(payload: SendFeedbackRequest) -> Dict[str, Any]:
     db = DatabaseService()
     _ensure_feedback_table(db)
 
+    target_email = (payload.panelist_email or "").strip().lower()
+    registered_panelists = db.list_panelists()
+    matched = next(
+        (p for p in registered_panelists if (p.get("email") or "").strip().lower() == target_email and target_email),
+        None,
+    )
+    if not matched:
+        raise HTTPException(
+            status_code=400,
+            detail="Not a panelist. Please add them as a panelist first.",
+        )
+
     form_id = str(uuid.uuid4())
     token = uuid.uuid4().hex
     now = datetime.now(timezone.utc).isoformat()
